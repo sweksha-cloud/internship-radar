@@ -1,0 +1,87 @@
+{
+ "run_at": "2026-12-01T21:18:39+00:00",
+ "sources": {
+  "list:Simplify": {
+   "ok": true,
+   "internships": 5030,
+   "boards_found": 2164
+  },
+  "list:vanshb03": {
+   "ok": true,
+   "internships": 2427,
+   "boards_found": 0
+  },
+  "yc_directory": {
+   "ok": true,
+   "note": "5180 YC company names"
+  },
+  "yc_board_finder": {
+   "ok": true,
+   "note": "1385 hiring US YC startups; looked up 8 this scan (41 requests), 3 new boards; 477 YC boards known; 0 still to look up"
+  },
+  "ashby": {
+   "ok": true,
+   "boards_ok": 727,
+   "failed": 1,
+   "internships": 868
+  },
+  "greenhouse": {
+   "ok": true,
+   "boards_ok": 606,
+   "failed": 2,
+   "internships": 2145
+  },
+  "workday": {
+   "ok": true,
+   "boards_ok": 1181,
+   "failed": 0,
+   "internships": 7973,
+   "locations_looked_up": 15
+  },
+  "lever": {
+   "ok": true,
+   "boards_ok": 206,
+   "failed": 0,
+   "internships": 541
+  },
+  "yc": {
+   "ok": true,
+   "internships": 0
+  },
+  "yc_company_pages": {
+   "ok": true,
+   "pages_read": 119,
+   "failed": 31,
+   "internships": 20,
+   "note": "1115 more due",
+   "errors": {
+    "HTTP 429": 31
+   }
+  },
+  "hackernews": {
+   "ok": true,
+   "internships": 4,
+   "comments_read": 67
+  },
+  "link_check": {
+   "checked": 400,
+   "dead": 3,
+   "alive": 363,
+   "unknown": 34,
+   "hidden": 2,
+   "ok": true,
+   "note": "400 links opened: 363 working, 3 look dead, 34 couldn't tell; 2 hidden after failing twice"
+  }
+ },
+ "boards": {
+  "greenhouse:andurilindustries": "TimeoutError: The read operation timed out",
+  "greenhouse:xai": "HTTP 404",
+  "ashby:domu": "HTTP 404"
+ },
+ "duration_s": 563.3,
+ "new_postings": 435,
+ "new_matching": 29,
+ "alerts_sent": 0,
+ "boards_checked": 2723,
+ "boards_known": 2819
+}
