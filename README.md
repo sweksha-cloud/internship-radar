@@ -11,7 +11,7 @@ Community internship lists are great but can lag behind companies by hours or da
 | Company job boards on **Greenhouse, Lever, Ashby** | Their official public job-board APIs |
 | Company job boards on **Workday** | The JSON endpoint Workday's own careers pages use |
 | **Community lists** (Simplify, vanshb03) | Every posting link reveals a company's job board, so the radar finds ~2,000 boards automatically. The lists are also a backup source of postings. |
-| **YC jobs board** | The public ycombinator.com/jobs pages |
+| **YC jobs board and internships page** | The public ycombinator.com/jobs pages, and YC's own Summer internships list (ycombinator.com/internships). Both carry their listings in the page itself, so no login is needed. Roles from the internships page take the season YC lists them for (Summer 2027 now), even when an older title still says 2026. |
 | **Hiring YC startups** | YC's directory lists ~1,400 hiring US startups. The radar looks up each one's Ashby, Greenhouse or Lever job board by its YC name and website (a few hundred per scan, then rechecked every 2–4 weeks) and checks the boards it finds like any other company. |
 | **YC company pages** | Each hiring YC startup's public jobs page (ycombinator.com/companies/<name>/jobs), which lists its Work at a Startup roles without a login. About 150 per scan, startups with no Ashby/Greenhouse/Lever board first, so each is read about once a day. Postings show as "YC company page". Work at a Startup's own site still needs a login and isn't read. |
 | **YC company directory** | The open [yc-oss/api](https://github.com/yc-oss/api) dataset (a daily mirror of ycombinator.com/companies), used to label postings from YC companies |
