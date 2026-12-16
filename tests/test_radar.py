@@ -545,6 +545,62 @@ class EndToEnd(unittest.TestCase):
 
 
 
+class BoardTimeBudget(unittest.TestCase):
+    """Out of time: boards are skipped (not counted as failures) and the scan still saves."""
+
+    def test_skips_boards_when_out_of_time(self):
+        from unittest import mock
+        from radar import main as radar_main
+        from radar.sources import lists
+        called = []
+
+        def fetcher(board, **kw):
+            called.append(board)
+            return []
+
+        with tempfile.TemporaryDirectory() as d, \
+             mock.patch.object(radar_main, "BOARD_PHASE_MINUTES", 0), \
+             mock.patch.object(lists, "fetch_list", return_value=([], None)), \
+             mock.patch.dict(radar_main.FETCHERS, {k: fetcher for k in radar_main.FETCHERS}), \
+             mock.patch.object(radar_main, "send_alerts", return_value=0), \
+             mock.patch.object(radar_main.yc, "fetch_yc", return_value=[]), \
+             mock.patch.object(radar_main.hackernews, "latest_thread_id", return_value=None), \
+             mock.patch.object(radar_main.yc_directory, "fetch_directory", return_value=({}, None)), \
+             mock.patch.object(radar_main.yc_directory, "fetch_hiring", return_value=([], None)):
+            radar_main.main(["--state", f"{d}/state", "--site", f"{d}/site", "--settings", str(FIX / "settings.toml")])
+            health = json.loads(Path(d, "state", "health.json").read_text())
+            meta = json.loads(Path(d, "state", "meta.json").read_text())
+        self.assertEqual(called, [])
+        self.assertTrue(any(s.get("skipped") for s in health["sources"].values()))
+        self.assertEqual(meta["fail_counts"], {})
+
+    def test_stops_a_server_that_keeps_failing(self):
+        from unittest import mock
+        from radar import main as radar_main
+        from radar.sources import lists
+        called = []
+
+        def down(board, **kw):
+            called.append(board)
+            raise OSError("timed out")
+
+        boards = {f"lever:co{i}": f"Co {i}" for i in range(60)}
+        with tempfile.TemporaryDirectory() as d, \
+             mock.patch.object(lists, "fetch_list", return_value=([], None)), \
+             mock.patch.object(lists, "discover_boards", return_value=boards), \
+             mock.patch.dict(radar_main.FETCHERS, {k: (down if k == "lever" else (lambda b, **kw: [])) for k in radar_main.FETCHERS}), \
+             mock.patch.object(radar_main, "send_alerts", return_value=0), \
+             mock.patch.object(radar_main.yc, "fetch_yc", return_value=[]), \
+             mock.patch.object(radar_main.hackernews, "latest_thread_id", return_value=None), \
+             mock.patch.object(radar_main.yc_directory, "fetch_directory", return_value=({}, None)), \
+             mock.patch.object(radar_main.yc_directory, "fetch_hiring", return_value=([], None)):
+            radar_main.main(["--state", f"{d}/state", "--site", f"{d}/site", "--settings", str(FIX / "settings.toml"),
+                             "--workers", "1"])
+            health = json.loads(Path(d, "state", "health.json").read_text())
+        self.assertEqual(len(called), radar_main.SERVER_STOP_AFTER_FAILS)
+        self.assertIn("kept failing", health["sources"]["lever"]["note"])
+
+
 class TestCleanup(unittest.TestCase):
     def test_started_seasons(self):
         from datetime import date

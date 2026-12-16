@@ -19,6 +19,8 @@ from .sources.ats import FETCHERS
 from .state import BROAD_INTERN_RE, State
 from .linkcheck import check_links
 
+BOARD_PHASE_MINUTES = 12  # most time the scan spends checking company job boards
+SERVER_STOP_AFTER_FAILS = 25  # skip a job server for the rest of the scan after this many failures in a row
 SKIP_AFTER_FAILS = 5      # stop checking a board after this many failed scans in a row...
 RETRY_EVERY_RUNS = 50     # ...but retry it now and then
 
@@ -121,9 +123,34 @@ def main(argv=None):
             continue
         todo.append(b)
 
-    def run_board(b):
+    # Some job systems answer GitHub's servers very slowly or not at all. Without a limit the scan
+    # runs past the workflow's time limit and nothing is saved, so boards are checked for at most
+    # BOARD_PHASE_MINUTES, and a server that keeps failing is skipped for the rest of the scan.
+    deadline = time.time() + BOARD_PHASE_MINUTES * 60
+    streaks: dict[str, int] = {}
+    streak_lock = threading.Lock()
+
+    def server_of(b):
         system, board = b.split(":", 1)
-        return b, FETCHERS[system](board)
+        if system == "workday":
+            from .sources.ats import _wd_server
+            return f"workday:{_wd_server(board)}"
+        return system
+
+    def run_board(b):
+        srv = server_of(b)
+        if time.time() > deadline or streaks.get(srv, 0) >= SERVER_STOP_AFTER_FAILS:
+            return b, None
+        system, board = b.split(":", 1)
+        try:
+            postings = FETCHERS[system](board)
+        except Exception:
+            with streak_lock:
+                streaks[srv] = streaks.get(srv, 0) + 1
+            raise
+        with streak_lock:
+            streaks[srv] = 0
+        return b, postings
 
     per_system = {}
     detail_budget = {"left": 150, "used": 0}   # Workday detail lookups per scan
@@ -135,6 +162,9 @@ def main(argv=None):
             stats = per_system.setdefault(system, {"boards_ok": 0, "failed": 0, "internships": 0})
             try:
                 _, postings = fut.result()
+                if postings is None:   # skipped: out of time, or its server kept failing
+                    stats["skipped"] = stats.get("skipped", 0) + 1
+                    continue
                 company = boards.get(b)
                 for p in postings:
                     if company and p.company.lower() in (b.split(":", 1)[1].lower(), b.split(":", 1)[1].split(".")[0].lower()):
@@ -148,9 +178,19 @@ def main(argv=None):
                 stats["failed"] += 1
                 fails[b] = fails.get(b, 0) + 1
                 health["boards"][b] = str(e)[:120]
+                why = str(e)[:50]
+                errs = stats.setdefault("errors", {})
+                errs[why] = errs.get(why, 0) + 1
     if "workday" in per_system:
         per_system["workday"]["locations_looked_up"] = detail_budget["used"]
+    stopped = sorted(k for k, n in streaks.items() if n >= SERVER_STOP_AFTER_FAILS)
     for system, stats in per_system.items():
+        if "errors" in stats:
+            stats["errors"] = dict(sorted(stats["errors"].items(), key=lambda kv: -kv[1])[:3])
+        if stats.get("skipped"):
+            mine = [k for k in stopped if k.split(":")[0] == system]
+            stats["note"] = (f"{stats['skipped']} boards wait for the next scan"
+                             + (f" ({', '.join(mine)} kept failing)" if mine else " (out of time)"))
         health["sources"][system] = {"ok": stats["boards_ok"] > 0, **stats}
         print(f"[{system}] {stats}")
 
