@@ -1,4 +1,5 @@
-"""YC jobs board (https://www.ycombinator.com/jobs) and each YC company's public jobs page.
+"""YC jobs board (https://www.ycombinator.com/jobs), YC's internships page
+(https://www.ycombinator.com/internships) and each YC company's public jobs page.
 
 There is no official API, so this reads the public pages. It tries the page's embedded
 JSON data first and falls back to reading job links. If YC changes the page, this source
@@ -14,6 +15,7 @@ from ..http import fetch, FetchError
 from ..model import Posting
 
 PAGES = [
+    "https://www.ycombinator.com/internships",   # YC's own "Summer '27 Internships at Top YC Startups" list
     "https://www.ycombinator.com/jobs/role/software-engineer",
     "https://www.ycombinator.com/jobs",
 ]
@@ -40,6 +42,15 @@ def fetch_yc() -> list[Posting]:
 
 def parse_yc_html(page: str) -> list[Posting]:
     out: list[Posting] = []
+    # 0) YC's pages carry their listings as props.jobPostings in the data-page attribute
+    #    (the internships page also says which season it's for, e.g. props.season = "Summer 2027")
+    data = _page_data(page)
+    if data and isinstance(data.get("props", {}).get("jobPostings"), list):
+        props = data["props"]
+        season = props.get("season") if isinstance(props.get("season"), str) else None
+        out = [p for p in (_to_posting(j, None, season) for j in props["jobPostings"]) if p]
+        if out:
+            return out
     # 1) embedded JSON (Inertia-style data-page attribute or JSON script tags)
     blobs = re.findall(r'data-page="([^"]+)"', page)
     blobs += re.findall(r'<script[^>]*type="application/json"[^>]*>(.*?)</script>', page, re.S)
@@ -103,23 +114,49 @@ def fetch_company_jobs(slug: str, company: str) -> list[Posting]:
 
 
 def parse_company_jobs(page: str, company: str) -> list[Posting]:
-    m = re.search(r'data-page="([^"]+)"', page)
-    if not m:
+    data = _page_data(page)
+    if data is None:
         raise FetchError("no page data (YC may have changed its page)")
-    jobs = json.loads(html.unescape(m.group(1))).get("props", {}).get("jobPostings")
+    jobs = data.get("props", {}).get("jobPostings")
     if jobs is None:
         raise FetchError("no jobPostings on the page (YC may have changed its page)")
     out = []
     for j in jobs:
-        title = (j.get("title") or "").strip()
-        if not title or not j.get("url"):
+        if (j.get("type") or "").lower() != "internship" and not re.search(r"\bintern", j.get("title") or "", re.I):
             continue
-        if (j.get("type") or "").lower() != "internship" and not re.search(r"\bintern", title, re.I):
-            continue
-        if not re.search(r"\bintern|co-?op\b", title, re.I):
-            title += " (Internship)"   # YC marks it an internship even when the title doesn't say so
-        locs = [x.strip() for x in (j.get("location") or "").split(" / ") if x.strip()]
-        out.append(Posting(company=j.get("companyName") or company, title=title,
-                           url="https://www.ycombinator.com" + j["url"], source="yc", locations=locs,
-                           remote=True if any("remote" in x.lower() for x in locs) else None))
+        p = _to_posting(j, company)
+        if p:
+            out.append(p)
     return out
+
+
+def _page_data(page: str) -> dict | None:
+    m = re.search(r'data-page="([^"]+)"', page)
+    if not m:
+        return None
+    try:
+        data = json.loads(html.unescape(m.group(1)))
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _to_posting(j: dict, company: str | None, season: str | None = None) -> Posting | None:
+    """One entry of a YC page's jobPostings list. Full-time roles are returned too (the scanner skips
+    anything that isn't an internship); YC's internship type is added to titles that don't say it."""
+    if not isinstance(j, dict):
+        return None
+    title = (j.get("title") or "").strip()
+    url = j.get("url") or ""
+    name = j.get("companyName") or company
+    if not title or not url or not name:
+        return None
+    is_intern = (j.get("type") or "").lower() == "internship"
+    if is_intern and not re.search(r"\bintern|co-?op\b", title, re.I):
+        title += " (Internship)"   # YC marks it an internship even when the title doesn't say so
+    locs = [x.strip() for x in (j.get("location") or "").split(" / ") if x.strip()]
+    return Posting(company=name, title=title,
+                   url=("https://www.ycombinator.com" + url) if url.startswith("/") else url,
+                   source="yc", locations=locs,
+                   remote=True if any("remote" in x.lower() for x in locs) else None,
+                   season=season if is_intern else None)

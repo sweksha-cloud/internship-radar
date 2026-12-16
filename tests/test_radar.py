@@ -199,6 +199,29 @@ class Parsers(unittest.TestCase):
         ps = yc.parse_yc_html(f'<div data-page="{h.escape(blob)}"></div>')
         self.assertEqual((ps[0].company, ps[0].title), ("Beta", "ML Intern"))
 
+    def test_yc_internships_page(self):
+        """ycombinator.com/internships: listings and season come in the page's data-page JSON."""
+        import html as h
+        jobs = [{"id": 80505, "title": "Intern", "type": "Internship", "companyName": "Aravolta",
+                 "url": "/companies/aravolta/jobs/xNqAuCd-intern", "location": "San Francisco, CA, US / Remote (US)"},
+                {"id": 80430, "title": "Software Engineer Intern (Fall 2025/Summer 2026)", "type": "Internship",
+                 "companyName": "Reacher", "url": "/companies/reacher/jobs/HxPjZJm-software-engineer-intern",
+                 "location": "San Francisco, CA, US / Los Angeles, CA, US"},
+                {"id": 1, "title": "Founding Engineer", "type": "Full-time", "companyName": "Gamma",
+                 "url": "/companies/gamma/jobs/1-founding-engineer", "location": "New York, NY, US"}]
+        data = json.dumps({"component": "InternshipsPage", "props": {"season": "Summer 2027", "jobPostings": jobs}})
+        ps = yc.parse_yc_html(f'<div id="app" data-page="{h.escape(data)}"></div>')
+        self.assertEqual([p.company for p in ps], ["Aravolta", "Reacher", "Gamma"])
+        self.assertEqual(ps[0].title, "Intern")
+        self.assertEqual(ps[0].url, "https://www.ycombinator.com/companies/aravolta/jobs/xNqAuCd-intern")
+        self.assertEqual(ps[0].locations, ["San Francisco, CA, US", "Remote (US)"])
+        self.assertTrue(ps[0].remote)
+        self.assertEqual(ps[1].season, "Summer 2027")      # YC lists it for Summer 2027 whatever the old title says
+        self.assertIsNone(ps[2].season)                    # full-time roles get no season (and the scanner skips them)
+
+    def test_yc_internships_page_is_read_first(self):
+        self.assertEqual(yc.PAGES[0], "https://www.ycombinator.com/internships")
+
 
 class YCLabels(unittest.TestCase):
     def setUp(self):

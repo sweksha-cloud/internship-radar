@@ -64,6 +64,7 @@ jobs:
       - name: Scan
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          PYTHONUNBUFFERED: "1"   # print each source's line as it finishes, so a timed-out scan shows where it stopped
         run: python -m radar --state state --site site
 
       - name: Save what the radar has seen
