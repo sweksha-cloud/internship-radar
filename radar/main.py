@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 import re
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
@@ -279,6 +280,7 @@ def find_yc_boards(state: State, workers: int) -> dict:
 
 YC_PAGE_BUDGET = 150      # company pages per scan; ~1,400 hiring startups means each one about once a day
 YC_PAGE_RECHECK_HOURS = 20
+YC_PAGE_STOP_AFTER_429 = 8   # stop reading YC pages this scan after this many "too many requests" in a row
 
 
 def check_yc_pages(state: State, take, workers: int) -> dict:
@@ -293,18 +295,36 @@ def check_yc_pages(state: State, take, workers: int) -> dict:
     # no Ashby/Greenhouse/Lever board found = the radar can't see their jobs any other way
     due.sort(key=lambda c: (bool(probe.get(c["s"], {}).get("boards")), seen.get(c["s"], "")))
     batch = due[:YC_PAGE_BUDGET]
-    ok, failed, found = 0, 0, 0
+    ok, failed, found, skipped = 0, 0, 0, 0
     reasons: dict[str, int] = {}
 
+    # YC answers "HTTP 429" to most pages once it starts throttling. Stop for this scan after a run
+    # of them instead of working through the whole batch, or the scan runs past its time limit.
+    throttled = {"streak": 0, "stopped": False}
+    lock = threading.Lock()
+
     def one(c):
+        if throttled["stopped"]:
+            return None, None
         try:
-            return yc.fetch_company_jobs(c["s"], c["n"]), None
+            postings = yc.fetch_company_jobs(c["s"], c["n"])
+            with lock:
+                throttled["streak"] = 0
+            return postings, None
         except Exception as e:
+            if "429" in str(e):
+                with lock:
+                    throttled["streak"] += 1
+                    if throttled["streak"] >= YC_PAGE_STOP_AFTER_429:
+                        throttled["stopped"] = True
             return None, e
 
     # gentle: YC throttles busy clients, and failed pages are simply retried next scan
     with ThreadPoolExecutor(max_workers=min(workers, 4)) as ex:
         for c, (postings, err) in zip(batch, ex.map(one, batch)):
+            if postings is None and err is None:
+                skipped += 1
+                continue
             if err is not None:
                 failed += 1
                 why = str(err)[:60]
@@ -313,8 +333,11 @@ def check_yc_pages(state: State, take, workers: int) -> dict:
             found += take(postings, f"ycco:{c['s']}")
             seen[c["s"]] = now.isoformat()
             ok += 1
-    return {"ok": ok > 0 or not batch, "pages_read": ok, "failed": failed, "internships": found,
-            "note": f"{len(due) - len(batch)} more due", "errors": dict(sorted(reasons.items(), key=lambda kv: -kv[1])[:3])}
+    note = f"{len(due) - len(batch) + skipped} more due"
+    if throttled["stopped"]:
+        note += f"; YC was throttling, so {skipped} pages wait for the next scan"
+    return {"ok": ok > 0 or not batch or throttled["stopped"], "pages_read": ok, "failed": failed, "internships": found,
+            "note": note, "errors": dict(sorted(reasons.items(), key=lambda kv: -kv[1])[:3])}
 
 
 def fill_workday_locations(board: str, postings, state: State, matcher: Matcher, budget: dict):

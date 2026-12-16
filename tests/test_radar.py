@@ -427,6 +427,28 @@ class YCCompanyPages(unittest.TestCase):
             yc.parse_company_jobs("<html>nothing here</html>", "Acme")
 
 
+class YCThrottling(unittest.TestCase):
+    def test_stops_reading_pages_after_429s(self):
+        from unittest import mock
+        from radar import main as rmain
+        from radar.http import FetchError
+        with tempfile.TemporaryDirectory() as d:
+            hiring = [{"s": f"co{i}", "n": f"Co {i}"} for i in range(60)]
+            Path(d, "yc_hiring.json").write_text(json.dumps(hiring))
+            state = State(d)
+            calls = []
+
+            def throttled(slug, company):
+                calls.append(slug)
+                raise FetchError("HTTP 429")
+
+            with mock.patch.object(rmain.yc, "fetch_company_jobs", side_effect=throttled):
+                res = rmain.check_yc_pages(state, lambda postings, sid: 0, workers=1)
+        self.assertEqual(len(calls), rmain.YC_PAGE_STOP_AFTER_429)
+        self.assertEqual(res["pages_read"], 0)
+        self.assertIn("throttling", res["note"])
+
+
 class RoleCategories(unittest.TestCase):
     """The page's role buttons: each posting gets exactly one type, checked in a fixed order."""
     def test_each_type(self):
