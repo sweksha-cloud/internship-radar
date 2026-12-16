@@ -108,8 +108,10 @@ def _walk_jobs(node):
 # ycombinator.com/companies/<slug>/jobs lists every role the company posts on Work at a Startup,
 # no login needed. It's the only public place to see startups that have no Ashby/Greenhouse/Lever board.
 
-def fetch_company_jobs(slug: str, company: str) -> list[Posting]:
-    _, raw, _ = fetch(f"https://www.ycombinator.com/companies/{slug}/jobs", headers={"Accept": "text/html"})
+def fetch_company_jobs(slug: str, company: str, retries: int = 0) -> list[Posting]:
+    # no retries by default: a page YC throttles is just read on a later scan
+    _, raw, _ = fetch(f"https://www.ycombinator.com/companies/{slug}/jobs", headers={"Accept": "text/html"},
+                      retries=retries)
     return parse_company_jobs(raw.decode("utf-8", "replace"), company)
 
 
