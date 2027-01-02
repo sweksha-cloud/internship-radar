@@ -63,9 +63,9 @@ The scanner still reads every internship it finds and only applies your settings
 The page removes postings on its own in four ways:
 
 1. **Older than 31 days.** A posting's age is the company's posting date, or the day the radar first found it if the company doesn't give one. Postings this old are usually filled.
-2. **Season already started or over.** "Fall 2026" disappears once fall 2026 starts (August 15), and "Summer 2026" once it ends. A posting that names a later season too ("Fall 2026, Winter 2027") stays.
+2. **Season already started or over.** "Fall 2026" disappears once fall 2026 starts (August 15), and "Summer 2026" once it ends. A posting that names a later season too ("Fall 2026, Winter 2027") stays. If the title itself only names past seasons, it goes even when the source tagged it with a new one.
 3. **Closed.** When every source that listed a posting (the company's board, the lists) stops listing it.
-4. **Dead link.** For postings no company job board vouches for (list, YC and Hacker News postings), each scan opens up to 400 links. A link that returns "not found" or sends you to the site's home page on **two scans in a row** is hidden. Sites that block the check or are slow are left alone, so a real job isn't removed by mistake. The **Health** section shows how many links were checked.
+4. **Dead link.** For postings no company job board listed in this scan (list, YC and Hacker News postings, or jobs a board has dropped), each scan opens up to 400 links. A link that returns "not found" or sends you to the site's home page on **two scans in a row** is hidden. Workday pages still load after a job closes, so for those the radar asks Workday directly. Sites that block the check or are slow are left alone, so a real job isn't removed by mistake. The **Health** section shows how many links were checked.
 
 **To change how old a posting can be,** edit `max_posting_age_days` under `[page]` in [`settings.toml`](settings.toml):
 

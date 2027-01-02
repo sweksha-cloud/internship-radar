@@ -624,16 +624,53 @@ class TestCleanup(unittest.TestCase):
         from radar.linkcheck import check_links
         recs = {
             "a": {"url": "https://a/1", "seen_by": {"list:Simplify": "t"}},
-            "b": {"url": "https://b/1", "seen_by": {"greenhouse:b": "t"}},  # board vouches: never checked
+            "b": {"url": "https://b/1", "seen_by": {"greenhouse:b": "t1"}},  # its board lists it in every scan: never checked
             "c": {"url": "https://c/1", "seen_by": {"list:Simplify": "t"}},
         }
         status = {"https://a/1": "dead", "https://c/1": "unknown"}
         check_links(recs, "t1", status_fn=lambda u: status[u])
         self.assertFalse(recs["a"].get("dead_link"))
+        recs["b"]["seen_by"]["greenhouse:b"] = "t2"
         check_links(recs, "t2", status_fn=lambda u: status[u])
         self.assertTrue(recs["a"]["dead_link"])
         self.assertNotIn("link_checked", recs["b"])
         self.assertFalse(recs["c"].get("dead_link"))
+
+
+class OldPostingsTest(unittest.TestCase):
+    def test_title_naming_a_past_season_is_old_whatever_the_source_says(self):
+        from datetime import date
+        from radar.filters import title_is_past
+        jan27 = date(2027, 1, 2)
+        for title, past in [("Full Stack Engineer, Intern Summer 2026", True), ("Software Engineer Intern (Fall 2025/Summer 2026)", True),
+                            ("Software Intern Summer '26", True), ("Intern, Summer 2026 or Summer 2027", False),
+                            ("Intern Summer 2027", False), ("Software Intern", False), ("Spring Boot Intern", False)]:
+            self.assertEqual(title_is_past(title, jan27), past, title)
+
+    def test_workday_links_are_asked_where_the_page_gets_its_text(self):
+        from radar.linkcheck import workday_api
+        want = "https://acme.wd1.myworkdayjobs.com/wday/cxs/acme/Careers/job/Austin/Intern_R1"
+        self.assertEqual(workday_api("https://acme.wd1.myworkdayjobs.com/en-US/Careers/job/Austin/Intern_R1/apply"), want)
+        self.assertEqual(workday_api("https://acme.wd1.myworkdayjobs.com/Careers/job/Austin/Intern_R1?x=1"), want)
+        self.assertIsNone(workday_api("https://acme.wd1.myworkdayjobs.com/Careers"))
+        self.assertIsNone(workday_api("https://jobs.lever.co/acme/job/1"))
+
+    def test_only_clear_workday_answers_count_as_closed(self):
+        import io
+        import urllib.error
+        from unittest import mock
+        from radar.linkcheck import workday_status
+        for code, body, want in [(403, b'{"errorCode":"S22"}', "dead"), (403, b"blocked", "unknown"), (404, b"", "dead"),
+                                 (429, b"", "unknown"), (500, b"", "unknown")]:
+            err = urllib.error.HTTPError("u", code, "", {}, io.BytesIO(body))
+            with mock.patch("urllib.request.urlopen", side_effect=err):
+                self.assertEqual(workday_status("https://x"), want, code)
+
+    def test_a_job_its_board_dropped_is_checked_even_if_a_list_keeps_it(self):
+        from radar.linkcheck import needs_check
+        r = {"url": "https://x/1", "seen_by": {"workday:acme": "t1", "list:simplify": "t2"}}
+        self.assertTrue(needs_check(r, "t2"))
+        self.assertFalse(needs_check({**r, "seen_by": {"workday:acme": "t2"}}, "t2"))
 
 
 if __name__ == "__main__":

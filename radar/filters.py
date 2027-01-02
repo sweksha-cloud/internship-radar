@@ -96,7 +96,7 @@ class Matcher:
         return bool(self.role_re.search(t))
 
     def season_ok(self, season: str | None, title: str = "") -> bool:
-        if self.s.hide_past_seasons and season_is_past(season or detect_season(title)):
+        if self.s.hide_past_seasons and (season_is_past(season or detect_season(title)) or title_is_past(title)):
             return False
         if self.s.hide_started_seasons and season_has_started(season or detect_season(title)):
             return False
@@ -139,6 +139,12 @@ def season_is_past(season: str | None, today=None) -> bool:
     if not found or len(found) < len(re.findall(r"\b(spring|summer|fall|autumn|winter)\b", season, re.I)):
         return False
     return all(date(int(y), *SEASON_END[name.lower()]) < today for name, y in found)
+
+
+def title_is_past(title: str, today=None) -> bool:
+    """The title itself names only seasons that are over, whatever the source says (e.g. "Intern Summer 2026" tagged 2027)."""
+    named = [f"{name} {year if len(year) == 4 else '20' + year}" for name, year in SEASON_RE.findall(title or "") if year]
+    return bool(named) and season_is_past(", ".join(named), today)
 
 
 # when each internship season starts (month, day). A season that has already started
